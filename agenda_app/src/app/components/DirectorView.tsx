@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { useAppointments } from '../hooks/useAppointments';
 import { AppointmentForm } from './AppointmentForm';
-import { AppointmentList } from './AppointmentList';
 import { WeekCalendar } from './WeekCalendar';
-import { AvailabilityCheck } from './AvailabilityCheck';
 import { QuickAgendaView } from './QuickAgendaView';
 import { HistoryPanel } from './HistoryPanel';
+import { AIChat } from './AIChat'; // <--- Nouvel Import
 import { Button } from './ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Calendar, List, Plus, Search, Eye, History } from 'lucide-react';
+import { Calendar, Eye, Bot, Sparkles, Plus } from 'lucide-react'; // Icônes IA
 import { format, addDays } from 'date-fns';
 
 export function DirectorView() {
@@ -33,21 +32,20 @@ export function DirectorView() {
     format(addDays(new Date(), 7), 'yyyy-MM-dd')
   );
 
-  const handleStatusChange = (id: string, newStatus: 'confirmed' | 'tentative' | 'cancelled') => {
-    updateAppointment(id, { status: newStatus }, 'director');
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Vue Dirigeant</h1>
-          <p className="text-muted-foreground">Gérez vos rendez-vous et vérifiez votre disponibilité</p>
+          <h1 className="text-3xl font-bold">Vue Dirigeante</h1>
+          <p className="text-muted-foreground">Pilotez votre emploi du temps avec l'aide de l'IA</p>
         </div>
+        <Button onClick={() => setShowForm(true)} className="bg-blue-600 hover:bg-blue-700">
+          <Plus className="w-4 h-4 mr-2" /> Nouveau RDV
+        </Button>
       </div>
 
-      {/* Quick Stats */}
+      {/* Quick Stats - On garde tout */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
           <p className="text-sm text-blue-600 font-medium">Aujourd'hui</p>
@@ -66,7 +64,7 @@ export function DirectorView() {
         </div>
       </div>
 
-      {/* Add Appointment Form */}
+      {/* Formulaire modal si besoin */}
       {showForm && (
         <AppointmentForm
           userRole="director"
@@ -79,9 +77,9 @@ export function DirectorView() {
         />
       )}
 
-      {/* Main Content Tabs */}
+      {/* Navigation par Onglets - Mise à jour à 3 colonnes */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="quick">
             <Eye className="w-4 h-4 mr-2" />
             Vue rapide
@@ -90,8 +88,13 @@ export function DirectorView() {
             <Calendar className="w-4 h-4 mr-2" />
             Calendrier
           </TabsTrigger>
+          <TabsTrigger value="assistant" className="text-blue-600 data-[state=active]:bg-blue-50">
+            <Sparkles className="w-4 h-4 mr-2" />
+            Assistant IA
+          </TabsTrigger>
         </TabsList>
 
+        {/* --- VUE RAPIDE --- */}
         <TabsContent value="quick" className="mt-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <QuickAgendaView
@@ -105,6 +108,7 @@ export function DirectorView() {
           </div>
         </TabsContent>
 
+        {/* --- CALENDRIER --- */}
         <TabsContent value="calendar" className="mt-6">
           <WeekCalendar
             appointments={appointments}
@@ -113,22 +117,15 @@ export function DirectorView() {
           />
         </TabsContent>
 
-        <TabsContent value="list" className="mt-6">
-          <div className="space-y-4">
-            <h2 className="text-xl font-semibold">Rendez-vous à venir</h2>
-            <AppointmentList
-              appointments={upcomingAppointments}
-              onDelete={(id) => deleteAppointment(id, 'director')}
-              onStatusChange={handleStatusChange}
-              userRole="director"
-            />
+        {/* --- NOUVEL ONGLET : ASSISTANT IA --- */}
+        <TabsContent value="assistant" className="mt-6">
+          <div className="flex justify-center">
+            {/* On passe checkConflict au chat pour qu'il puisse simuler la logique IA plus tard */}
+            <AIChat />
           </div>
         </TabsContent>
 
-        <TabsContent value="availability" className="mt-6">
-          <AvailabilityCheck checkConflict={checkConflict} />
-        </TabsContent>
-
+        {/* Historique caché mais accessible via l'état activeTab si tu changes le bouton ailleurs */}
         <TabsContent value="history" className="mt-6">
           <HistoryPanel history={history} />
         </TabsContent>

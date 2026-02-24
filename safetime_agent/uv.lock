@@ -3198,11 +3198,21 @@ name = "safetime-agent"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "fastapi" },
     { name = "google-adk", extra = ["extensions"] },
+    { name = "litellm" },
+    { name = "requests" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "google-adk", extras = ["extensions"] }]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.132.0" },
+    { name = "google-adk", extras = ["extensions"] },
+    { name = "litellm", specifier = ">=1.80.16" },
+    { name = "requests", specifier = ">=2.32.5" },
+    { name = "uvicorn", specifier = ">=0.41.0" },
+]
 
 [[package]]
 name = "setuptools"

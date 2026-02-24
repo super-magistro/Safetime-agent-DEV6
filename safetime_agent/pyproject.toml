@@ -5,7 +5,11 @@ description = "Agent Safetime avec Google ADK"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "fastapi>=0.132.0",
     "google-adk[extensions]",
+    "litellm>=1.80.16",
+    "requests>=2.32.5",
+    "uvicorn>=0.41.0",
 ]
 
 [tool.uv]
