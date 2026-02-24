@@ -1,7 +1,12 @@
 [project]
 name = "safetime-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "Agent Safetime avec Google ADK"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "google-adk[extensions]",
+]
+
+[tool.uv]
+package = false
