@@ -4,6 +4,7 @@
 ROOT_DIR=$(pwd)
 BACKEND_DIR="$ROOT_DIR/safetime_agent"
 FRONTEND_DIR="$ROOT_DIR/agenda_app"
+GRAPHQL_DIR="$ROOT_DIR/safetime_backend"
 
 echo "Lancement de la stack SafeTime..."
 
@@ -20,6 +21,12 @@ if ! curl -s http://localhost:11434/api/tags > /dev/null; then
     sleep 5
 fi
 
+
+echo "Démarrage du Backend (GraphQL) dans $GRAPHQL_DIR..."
+cd "$GRAPHQL_DIR" || { echo "❌ Dossier GraphQL introuvable"; exit 1; }
+node index.js &
+GRAPHQL_PID=$!
+
 # 3. Démarrage du Backend
 echo "Démarrage du Backend (FastAPI)..."
 cd "$BACKEND_DIR" || { echo "❌ Dossier backend introuvable"; exit 1; }
@@ -32,8 +39,10 @@ cd "$FRONTEND_DIR" || { echo "Dossier frontend introuvable"; exit 1; }
 npm run dev &
 FRONTEND_PID=$!
 
+
+
 # Gestion de l'arrêt (Ctrl+C)
-trap "echo -e '\nArrêt des services...'; kill $BACKEND_PID $FRONTEND_PID; exit" INT TERM EXIT
+trap "echo -e '\nArrêt des services...'; kill $BACKEND_PID $FRONTEND_PID $GRAPHQL_PID; exit" INT TERM EXIT
 
 echo "Tout est lancé !"
 echo "Interface : http://localhost:5173"
