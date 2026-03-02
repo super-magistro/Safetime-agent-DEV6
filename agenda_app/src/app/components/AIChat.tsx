@@ -1,98 +1,166 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Send, Bot, User, Loader2, Sparkles } from "lucide-react";
+import { useState, useRef, useEffect } from 'react';
+import { Send, Bot, User, Sparkles, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { ScrollArea } from './ui/scroll-area';
-import { Avatar, AvatarFallback } from "./ui/avatar";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "./ui/card";
+import { Card } from './ui/card';
 
-export function AIChat() {
-  const [messages, setMessages] = useState([
-    { role: 'assistant', content: "Bonjour ! Je suis votre assistant SafeTime. Comment puis-je vous aider ?" }
+interface Message {
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: Date;
+}
+
+interface AIChatProps {
+  onMessageSent?: () => Promise<void> | void;
+}
+
+export function AIChat({ onMessageSent }: AIChatProps) {
+  const [messages, setMessages] = useState<Message[]>([
+    {
+      role: 'assistant',
+      content: "Bonjour ! Je suis votre assistant SafeTime. Je peux planifier des réunions, vérifier vos disponibilités ou modifier vos rendez-vous. Que puis-je faire pour vous ?",
+      timestamp: new Date(),
+    },
   ]);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Utilisation d'une div "ancre" pour le scroll au lieu d'une ref sur ScrollArea
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
+  // Auto-scroll vers le bas à chaque nouveau message
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, loading]);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({
+        top: scrollRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  }, [messages]);
 
   const handleSend = async () => {
-    if (!input.trim() || loading) return;
-    const userMsg = { role: 'user', content: input };
-    setMessages(prev => [...prev, userMsg]);
+    if (!input.trim() || isLoading) return;
+
+    const userMessage = input.trim();
     setInput('');
-    setLoading(true);
+    setMessages((prev) => [
+      ...prev,
+      { role: 'user', content: userMessage, timestamp: new Date() },
+    ]);
+    setIsLoading(true);
 
     try {
-      const response = await fetch("http://localhost:8001/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: input }),
+      // APPEL À TON BACKEND FASTAPI
+      const response = await fetch('http://localhost:8000/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: userMessage }),
       });
+
       const data = await response.json();
-      setMessages(prev => [...prev, { role: 'assistant', content: data.response }]);
+
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: data.reply, timestamp: new Date() },
+      ]);
+
+      // --- LE POINT CRUCIAL : SYNCHRONISATION ---
+      // Si l'IA indique qu'elle a fait un changement (via un flag du backend par exemple)
+      // ou systématiquement pour être sûr que l'agenda est à jour.
+      if (onMessageSent) {
+        await onMessageSent();
+      }
     } catch (error) {
-      setMessages(prev => [...prev, { role: 'assistant', content: "Erreur de connexion avec le serveur IA." }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: "Désolé, j'ai rencontré une erreur de connexion.", timestamp: new Date() },
+      ]);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
   return (
-    <Card className="w-full max-w-2xl h-[550px] flex flex-col shadow-lg border-blue-100 mx-auto">
-      <CardHeader className="py-3 border-b bg-slate-50/50">
-        <CardTitle className="text-sm font-medium flex items-center gap-2 text-blue-600">
-          <Sparkles size={16} /> Assistant SafeTime
-        </CardTitle>
-      </CardHeader>
+    <Card className="w-full max-w-2xl flex flex-col h-[600px] shadow-xl border-slate-200 overflow-hidden">
+      {/* Header du Chat */}
+      <div className="p-4 border-b bg-slate-50 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div className="p-2 bg-blue-600 rounded-lg">
+            <Bot className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Assistant SafeTime</h2>
+            <div className="flex items-center gap-1">
+              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+              <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">IA Active</span>
+            </div>
+          </div>
+        </div>
+        <Sparkles className="w-5 h-5 text-amber-400" />
+      </div>
 
-      <CardContent className="flex-1 p-4 overflow-hidden">
-        <ScrollArea className="h-full pr-4">
-          {messages.map((m, i) => (
-            <div key={i} className={`flex gap-3 mb-4 ${m.role === 'user' ? 'flex-row-reverse' : ''}`}>
-              <Avatar className={`h-8 w-8 ${m.role === 'user' ? 'bg-blue-600' : 'bg-slate-200'}`}>
-                <AvatarFallback className="text-[10px]">
-                  {m.role === 'user' ? <User size={14} className="text-white" /> : <Bot size={14} />}
-                </AvatarFallback>
-              </Avatar>
-              <div className={`p-3 rounded-2xl text-sm max-w-[80%] shadow-sm ${
-                m.role === 'user' ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-white border text-slate-800 rounded-tl-none'
-              }`}>
-                {m.content}
+      {/* Zone des messages */}
+      <ScrollArea className="flex-1 p-4 bg-slate-50/30" ref={scrollRef}>
+        <div className="space-y-4">
+          {messages.map((msg, i) => (
+            <div
+              key={i}
+              className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            >
+              <div
+                className={`flex gap-3 max-w-[80%] ${
+                  msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'
+                }`}
+              >
+                <div className={`p-2 rounded-full h-8 w-8 flex items-center justify-center shrink-0 ${
+                  msg.role === 'user' ? 'bg-slate-200' : 'bg-blue-100 text-blue-600'
+                }`}>
+                  {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+                </div>
+                <div className={`p-3 rounded-2xl text-sm shadow-sm ${
+                  msg.role === 'user' 
+                    ? 'bg-blue-600 text-white rounded-tr-none' 
+                    : 'bg-white border text-slate-800 rounded-tl-none'
+                }`}>
+                  {msg.content}
+                </div>
               </div>
             </div>
           ))}
-          {loading && (
-            <div className="flex items-center gap-2 text-slate-400 text-xs italic ml-11">
-              <Loader2 size={12} className="animate-spin" /> L'IA analyse votre agenda...
+          {isLoading && (
+            <div className="flex justify-start animate-pulse">
+              <div className="bg-white border p-3 rounded-2xl rounded-tl-none">
+                <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
+              </div>
             </div>
           )}
-          {/* Ancre pour le scroll */}
-          <div ref={messagesEndRef} />
-        </ScrollArea>
-      </CardContent>
+        </div>
+      </ScrollArea>
 
-      <CardFooter className="p-3 border-t bg-white">
-        <div className="flex w-full gap-2">
+      {/* Zone de saisie */}
+      <div className="p-4 border-t bg-white">
+        <form
+          onSubmit={(e) => { e.preventDefault(); handleSend(); }}
+          className="flex gap-2"
+        >
           <Input
+            placeholder="Réservez un point avec Marie demain à 14h..."
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ex: Suis-je libre demain ?"
-            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+            disabled={isLoading}
+            className="flex-1 border-slate-200 focus-visible:ring-blue-500 h-11"
           />
-          <Button onClick={handleSend} disabled={loading} className="bg-blue-600">
-            <Send size={18} />
+          <Button 
+            type="submit" 
+            disabled={isLoading || !input.trim()}
+            className="bg-blue-600 hover:bg-blue-700 h-11 px-5"
+          >
+            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </Button>
-        </div>
-      </CardFooter>
+        </form>
+        <p className="text-[10px] text-center text-slate-400 mt-2">
+          L'IA peut modifier votre agenda. Vérifiez les détails avant vos rendez-vous.
+        </p>
+      </div>
     </Card>
   );
 }

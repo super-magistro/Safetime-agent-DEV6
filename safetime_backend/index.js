@@ -45,8 +45,8 @@ let db_events = [
   {
     id: '1',
     title: 'Focus Stratégique (Sanctuarisé)',
-    start: '2026-02-24T09:00:00Z',
-    end: '2026-02-24T11:00:00Z',
+    start: '2026-03-01T09:00:00Z',
+    end: '2026-03-01T11:00:00Z',
     status: 'confirmed',
     movability: 'non_deplacable',
     is_protected: true // US #7

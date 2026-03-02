@@ -6,24 +6,15 @@ export interface Appointment {
   id: string;
   title: string;
   description?: string;
-  date: string; // ISO date string
-  startTime: string; // HH:mm format
-  endTime: string; // HH:mm format
-  createdBy: UserRole;
-  createdAt: string;
-  lastModifiedBy?: UserRole;
-  lastModifiedAt?: string;
+  start: string; // ISO 8601
+  end: string;   // ISO 8601
   status: AppointmentStatus;
-  priority?: 'low' | 'medium' | 'high';
+  createdBy?: UserRole;
+  createdAt?: string;
   location?: string;
-  participants?: string;
 }
 
-export interface TimeSlot {
-  start: string;
-  end: string;
-}
-
+// L'interface qui manquait pour ton historique
 export interface AppointmentChange {
   id: string;
   appointmentId: string;
@@ -33,4 +24,11 @@ export interface AppointmentChange {
   changes?: string;
   previousStatus?: AppointmentStatus;
   newStatus?: AppointmentStatus;
+}
+
+// Optionnel : Pour la réponse de conflit GraphQL
+export interface ConflictResponse {
+  level: 'none' | 'low' | 'medium' | 'high';
+  message: string;
+  conflict_ids?: string[];
 }

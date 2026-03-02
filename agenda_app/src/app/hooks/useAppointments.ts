@@ -1,173 +1,97 @@
-import { useState, useEffect } from 'react';
-import { Appointment, UserRole, AppointmentChange, AppointmentStatus } from '../types/appointment';
+import { gql } from '@apollo/client/core';
+import { useQuery, useMutation } from '@apollo/client/react';
+import { Appointment, AppointmentChange, ConflictResponse } from '../types/appointment';
 
-const STORAGE_KEY = 'appointments_data';
-const HISTORY_KEY = 'appointments_history';
+const GET_EVENTS = gql`
+  query GetEvents($from: String!, $to: String!) {
+    events(from: $from, to: $to) {
+      id
+      title
+      start
+      end
+      status
+      is_protected
+    }
+  }
+`;
+
+const CREATE_EVENT = gql`
+  mutation CreateEvent($input: CreateEventInput!) {
+    createEvent(input: $input) {
+      id
+    }
+  }
+`;
+
+const DELETE_EVENT = gql`
+  mutation DeleteEvent($id: ID!) {
+    deleteEvent(id: $id)
+  }
+`;
+
+const UPDATE_EVENT = gql`
+  mutation UpdateEvent($id: ID!, $input: UpdateEventInput!) {
+    updateEvent(id: $id, input: $input) {
+      id
+    }
+  }
+`;
 
 export function useAppointments() {
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [history, setHistory] = useState<AppointmentChange[]>([]);
-
-  // Load from localStorage on mount
-  useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    const storedHistory = localStorage.getItem(HISTORY_KEY);
-    if (stored) {
-      try {
-        setAppointments(JSON.parse(stored));
-      } catch (error) {
-        console.error('Error loading appointments:', error);
-      }
+  const { data, loading, refetch } = useQuery<
+    { events: Appointment[] },
+    { from: string; to: string }
+  >(GET_EVENTS, {
+    variables: { 
+      from: "2026-01-01T00:00:00Z", 
+      to: "2026-12-31T23:59:59Z" 
     }
-    if (storedHistory) {
-      try {
-        setHistory(JSON.parse(storedHistory));
-      } catch (error) {
-        console.error('Error loading history:', error);
-      }
-    }
-  }, []);
+  });
 
-  // Save to localStorage whenever appointments change
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(appointments));
-  }, [appointments]);
+  const [createEvent] = useMutation(CREATE_EVENT);
+  const [deleteEventMutation] = useMutation(DELETE_EVENT);
+  const [updateEventMutation] = useMutation(UPDATE_EVENT);
 
-  // Save history to localStorage
-  useEffect(() => {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
-  }, [history]);
+  const appointments: Appointment[] = data?.events || [];
 
-  const addToHistory = (change: Omit<AppointmentChange, 'id' | 'timestamp'>) => {
-    const newChange: AppointmentChange = {
-      ...change,
-      id: crypto.randomUUID(),
-      timestamp: new Date().toISOString(),
-    };
-    setHistory(prev => [newChange, ...prev].slice(0, 100)); // Keep last 100 changes
-  };
-
-  const addAppointment = (appointment: Omit<Appointment, 'id' | 'createdAt'>) => {
-    const newAppointment: Appointment = {
-      ...appointment,
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-      status: appointment.status || 'confirmed',
-    };
-    setAppointments(prev => [...prev, newAppointment]);
-    
-    addToHistory({
-      appointmentId: newAppointment.id,
-      modifiedBy: newAppointment.createdBy,
-      action: 'created',
-      changes: `Created: ${newAppointment.title}`,
+  const addAppointment = async (appointment: Omit<Appointment, "id" | "createdAt">) => {
+    await createEvent({
+      variables: { input: appointment },
     });
-    
-    return newAppointment;
+    await refetch();
   };
 
-  const updateAppointment = (id: string, updates: Partial<Appointment>, modifiedBy: UserRole) => {
-    const oldAppointment = appointments.find(apt => apt.id === id);
-    
-    setAppointments(prev =>
-      prev.map(apt => (apt.id === id ? { 
-        ...apt, 
-        ...updates,
-        lastModifiedBy: modifiedBy,
-        lastModifiedAt: new Date().toISOString(),
-      } : apt))
-    );
-    
-    if (oldAppointment) {
-      const changes = Object.keys(updates)
-        .map(key => `${key}: ${(oldAppointment as any)[key]} → ${(updates as any)[key]}`)
-        .join(', ');
-      
-      addToHistory({
-        appointmentId: id,
-        modifiedBy,
-        action: updates.status ? 'status_changed' : 'updated',
-        changes,
-        previousStatus: updates.status ? oldAppointment.status : undefined,
-        newStatus: updates.status || undefined,
-      });
-    }
+  const deleteAppointment = async (id: string) => {
+    await deleteEventMutation({ variables: { id } });
+    await refetch();
   };
 
-  const deleteAppointment = (id: string, deletedBy: UserRole) => {
-    const appointment = appointments.find(apt => apt.id === id);
-    setAppointments(prev => prev.filter(apt => apt.id !== id));
-    
-    if (appointment) {
-      addToHistory({
-        appointmentId: id,
-        modifiedBy: deletedBy,
-        action: 'deleted',
-        changes: `Deleted: ${appointment.title}`,
-      });
-    }
+  const updateAppointment = async (id: string, updates: Partial<Appointment>) => {
+    await updateEventMutation({
+      variables: { id, input: updates },
+    });
+    await refetch();
   };
 
-  const checkConflict = (
-    date: string,
-    startTime: string,
-    endTime: string,
-    excludeId?: string
-  ): Appointment | null => {
-    const relevantAppointments = appointments.filter(
-      apt => apt.date === date && apt.id !== excludeId && apt.status !== 'cancelled'
-    );
-
-    for (const apt of relevantAppointments) {
-      // Convert times to minutes for easier comparison
-      const aptStart = timeToMinutes(apt.startTime);
-      const aptEnd = timeToMinutes(apt.endTime);
-      const newStart = timeToMinutes(startTime);
-      const newEnd = timeToMinutes(endTime);
-
-      // Check for overlap
-      if (
-        (newStart >= aptStart && newStart < aptEnd) ||
-        (newEnd > aptStart && newEnd <= aptEnd) ||
-        (newStart <= aptStart && newEnd >= aptEnd)
-      ) {
-        return apt;
-      }
-    }
-
-    return null;
-  };
-
-  const getAppointmentsByDate = (date: string) => {
-    return appointments
-      .filter(apt => apt.date === date)
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
-  };
-
-  const getAppointmentsByDateRange = (startDate: string, endDate: string) => {
-    return appointments
-      .filter(apt => apt.date >= startDate && apt.date <= endDate)
-      .sort((a, b) => {
-        const dateCompare = a.date.localeCompare(b.date);
-        if (dateCompare !== 0) return dateCompare;
-        return a.startTime.localeCompare(b.startTime);
-      });
+  const checkConflict = async (start: string, end: string): Promise<ConflictResponse> => {
+    // Placeholder en attendant l’API backend
+    return {
+      level: 'none',
+      message: 'Créneau disponible',
+      conflict_ids: [],
+    };
   };
 
   return {
     appointments,
-    history,
+    history: [] as AppointmentChange[], // Typage explicite pour HistoryPanel
+    loading,
     addAppointment,
-    updateAppointment,
     deleteAppointment,
+    updateAppointment,
     checkConflict,
-    getAppointmentsByDate,
-    getAppointmentsByDateRange,
+    refresh: async () => {
+      await refetch();
+    }
   };
-}
-
-// Helper function to convert HH:mm to minutes
-function timeToMinutes(time: string): number {
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
 }

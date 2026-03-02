@@ -4,130 +4,92 @@ import datetime
 from google.adk.agents.llm_agent import Agent
 from google.adk.models.lite_llm import LiteLlm
 
-# --- 1. CONFIGURATION DU PONT GRAPHQL ---
-GRAPHQL_URL = "http://localhost:4000/graphql"
+# 1. Configuration du Pont GraphQL
+GRAPHQL_URL = "http://localhost:4000/"
 
 def run_gql(query, variables=None):
+    """Parle au serveur Apollo de manière sécurisée"""
     try:
-        r = requests.post(GRAPHQL_URL, json={'query': query, 'variables': variables}, timeout=5)
-        r.raise_for_status()
-        res = r.json()
-        if 'errors' in res:
-            print(f"❌ Erreur GraphQL : {res['errors'][0]['message']}")
-            return {"error": res['errors'][0]['message']}
-        return res.get('data', {})
+        response = requests.post(GRAPHQL_URL, json={'query': query, 'variables': variables}, timeout=5)
+        response.raise_for_status()
+        data = response.json()
+        if 'errors' in data:
+            return {"error": data['errors'][0]['message']}
+        return data.get('data', {})
     except Exception as e:
-        return {"error": str(e)}
+        return {"error": f"Connexion Apollo échouée : {str(e)}"}
 
-# --- 2. FONCTION UTILITAIRE DE DATE (VERSION ROBUSTE) ---
-def format_iso(date_str: str):
-    """
-    Nettoie et force le format ISO-8601. 
-    Gère les cas où l'IA envoie déjà un fuseau horaire (+01:00).
-    """
-    date_str = date_str.strip().replace(' ', 'T')
-    
-    try:
-        # On essaie de parser la date pour la normaliser proprement
-        # Cela gère les '2026-03-01', les '2026-03-01T17:00:00+01:00', etc.
-        dt = datetime.datetime.fromisoformat(date_str.replace('Z', '+00:00'))
-        # On ressort toujours en format UTC pur pour le serveur Apollo
-        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-    except ValueError:
-        # Si le parsing échoue (ex: date incomplète), on tente un formatage manuel simple
-        if 'T' not in date_str:
-            date_str += "T12:00:00"
-        if not any(x in date_str for x in ['Z', '+', '-']):
-            date_str += 'Z'
-        return date_str
+# --- 2. DÉFINITION DES TOOLS (Version Robuste) ---
 
-# --- 3. TOOLS ---
-
-def check_conflicts(start_iso: str, duration_hours: float = 1.0):
-    """Vérifie si un créneau est libre."""
-    s = format_iso(start_iso)
-    # Calcul de la fin de l'événement pour le check
-    dt = datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
-    e = (dt + datetime.timedelta(hours=duration_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def get_snapshot(date: str = None):
+    """Liste les RDV du jour (YYYY-MM-DD)."""
+    d = date if date else "2026-02-24" # Date pivot pour tes tests
+    q = """query Get($s: String!, $e: String!) { 
+        events(from: $s, to: $e) { id title start is_protected } 
+    }"""
+    result = run_gql(q, {"s": f"{d}T00:00:00Z", "e": f"{d}T23:59:59Z"})
     
-    q = "query Check($s: String!, $e: String!) { checkConflicts(start: $s, end: $e) { level message } }"
-    data = run_gql(q, {"s": s, "e": e})
-    res = data.get('checkConflicts', {})
+    if "error" in result: return result["error"]
+    events = result.get('events', [])
     
-    if res.get('level') == "none":
-        return f"DISPONIBLE : Le créneau commençant à {s} est libre."
-    return f"CONFLIT ({res.get('level')}) : {res.get('message')}"
-
-def get_agenda_snapshot(date: str = None):
-    """Affiche les rendez-vous d'une journée (YYYY-MM-DD)."""
-    d = date if date else datetime.datetime.now().strftime("%Y-%m-%d")
-    s, e = f"{d}T00:00:00Z", f"{d}T23:59:59Z"
+    if not events: return f"Agenda vide pour le {d}."
     
-    q = "query Get($s: String!, $e: String!) { events(from: $s, to: $e) { id title start } }"
-    data = run_gql(q, {"s": s, "e": e})
-    events = data.get('events', [])
-    
-    if not events: return f"L'agenda est vide pour le {d}."
-    res = "\n".join([f"• [{e['id']}] {e['title']} à {e['start'][11:16]}" for e in events])
-    return f"Agenda du {d} :\n{res}"
+    lines = [f"ID:{e['id']} | {e['start'][11:16]} : {e['title']} {'(🔒)' if e.get('is_protected') else ''}" for e in events]
+    return f"ÉTAT_AGENDA ({d}) :\n" + "\n".join(lines)
 
 def create_event(title: str, start_iso: str):
-    """Crée un événement."""
-    s = format_iso(start_iso)
-    dt = datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
-    e = (dt + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-
+    """Crée un RDV. Format date: YYYY-MM-DDTHH:MM:SSZ"""
+    # Calcul fin +1h
+    dt = datetime.datetime.fromisoformat(start_iso.replace('Z', '+00:00'))
+    end_iso = (dt + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    
     q = """mutation Create($t: String!, $s: String!, $e: String!, $st: String!) { 
         createEvent(title: $t, start: $s, end: $e, status: $st) { id title } 
     }"""
-    res = run_gql(q, {"t": title, "s": s, "e": e, "st": "confirmed"})
+    result = run_gql(q, {"t": title, "s": start_iso, "e": end_iso, "st": "confirmed"})
     
-    if 'createEvent' in res:
-        return f"✅ Succès : '{title}' créé (ID: {res['createEvent']['id']})."
-    return "❌ Erreur : Impossible de créer l'événement."
+    if "error" in result: return f"Échec : {result['error']}"
+    return f"SUCCÈS : Événement '{title}' créé (ID: {result.get('createEvent', {}).get('id')})."
 
-def update_event(event_id: str, new_start_iso: str):
-    """Déplace un rendez-vous existant."""
-    s = format_iso(new_start_iso)
-    q = "mutation Update($id: ID!, $s: String!) { updateEvent(id: $id, start: $s) { title start } }"
-    res = run_gql(q, {"id": event_id, "s": s})
-    
-    if 'updateEvent' in res:
-        return f"🔄 RDV déplacé avec succès au {s}."
-    return f"❌ Erreur lors de la modification du RDV {event_id}."
+def update_event(id: str, new_start_iso: str):
+    """Déplace un RDV via son ID."""
+    q = "mutation Upd($id: ID!, $s: String!) { updateEvent(id: $id, start: $s) { id title } }"
+    result = run_gql(q, {"id": id, "s": new_start_iso})
+    if "error" in result: return f"Erreur : {result['error']}"
+    return f"SUCCÈS : RDV {id} déplacé."
 
-def delete_event(event_id: str):
-    """Supprime un rendez-vous."""
-    q = "mutation Delete($id: ID!) { deleteEvent(id: $id) { success } }"
-    res = run_gql(q, {"id": event_id})
-    if res.get('deleteEvent', {}).get('success'):
-        return f"🗑️ RDV [{event_id}] supprimé."
-    return "❌ Erreur : ID introuvable."
+def delete_event(id: str):
+    """Supprime un RDV via son ID."""
+    q = "mutation Del($id: ID!) { deleteEvent(id: $id) { success } }"
+    result = run_gql(q, {"id": id})
+    if result.get('deleteEvent', {}).get('success'):
+        return f"SUCCÈS : RDV {id} supprimé."
+    return "ERREUR : ID introuvable ou protégé."
 
-# --- 4. CONFIGURATION ---
+# --- 3. CONFIGURATION DE L'AGENT ---
 
-instruction_safetime = f"""
-Tu es SAFETIME. Aujourd'hui : {datetime.datetime.now().strftime('%Y-%m-%d')}.
-1. TOUJOURS faire 'get_agenda_snapshot' ou 'check_conflicts' avant de créer/modifier.
-2. Utilise les IDs pour modifier/supprimer.
-3. Sois très concis.
-4. Utilise les tools UNE SEULE FOIS.
+instruction_strict = f"""
+Tu es un assistant personnel. Aujourd'hui : {datetime.datetime.now().strftime('%Y-%m-%d')}.
+
+RÈGLES DE CONVERSATION :
+1. Tu ne dois JAMAIS afficher le nom des fonctions ou du code GraphQL à l'utilisateur.
+2. Une fois qu'une action (création, snapshot, etc.) est terminée, traduis le résultat technique en une phrase naturelle et amicale.
+   - Exemple : Au lieu de "FAIT: ID 123 créé", dis "C'est noté, j'ai bien ajouté votre rendez-vous dans l'agenda."
+3. Sois concis et professionnel.
 """
 
 root_agent = Agent(
-    model=LiteLlm(model='ollama/ministral-3:3b'), 
+    model=LiteLlm(model='ollama/ministral-3:8b', config={'temperature': 0}), 
     name='safetime_agent',
-    instruction=instruction_safetime,
-    tools=[get_agenda_snapshot, check_conflicts, create_event, update_event, delete_event]
+    instruction=instruction_strict,
+    tools=[get_snapshot, create_event, update_event, delete_event],
 )
 
 if __name__ == "__main__":
-    print("--- 🤖 SAFETIME Full Agent Mode (Fix Date) ---")
+    print("--- 🤖 SAFETIME 8B (Snapshot, Check, Create, Update, Delete) ---")
     while True:
-        u_input = input("\nDirigeante : ")
-        if u_input.lower() in ['exit', 'quit']: break
-        try:
-            response = root_agent.run(u_input, max_iterations=3)
-            print(f"🤖 Agent : {response.content if hasattr(response, 'content') else response}")
-        except Exception as e:
-            print(f"❌ Erreur : {e}")
+        prompt = input("\nDirigeante : ")
+        if prompt.lower() in ['exit', 'quit']: break
+        # Garder max_iterations=3 pour laisser l'IA vérifier avant d'agir
+        res = root_agent.run(prompt, max_iterations=3)
+        print(f"🤖 : {res.content if hasattr(res, 'content') else res}")

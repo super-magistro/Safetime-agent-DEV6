@@ -2,6 +2,8 @@ import { Appointment } from '../types/appointment';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Clock, MapPin, CheckCircle2, AlertCircle, XCircle } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
 
 interface QuickAgendaViewProps {
   appointments: Appointment[];
@@ -12,9 +14,9 @@ export function QuickAgendaView({ appointments, title }: QuickAgendaViewProps) {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'confirmed':
-        return <CheckCircle2 className="w-4 h-4 text-green-600" />;
+        return <CheckCircle2 className="w-4 h-4 text-emerald-600" />;
       case 'tentative':
-        return <AlertCircle className="w-4 h-4 text-orange-600" />;
+        return <AlertCircle className="w-4 h-4 text-amber-600" />;
       case 'cancelled':
         return <XCircle className="w-4 h-4 text-red-600" />;
       default:
@@ -22,44 +24,18 @@ export function QuickAgendaView({ appointments, title }: QuickAgendaViewProps) {
     }
   };
 
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case 'confirmed':
-        return 'Confirmé';
-      case 'tentative':
-        return 'À confirmer';
-      case 'cancelled':
-        return 'Annulé';
-      default:
-        return status;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'confirmed':
-        return 'bg-green-100 text-green-800 border-green-200';
-      case 'tentative':
-        return 'bg-orange-100 text-orange-800 border-orange-200';
-      case 'cancelled':
-        return 'bg-red-100 text-red-800 border-red-200';
-      default:
-        return 'bg-gray-100 text-gray-800 border-gray-200';
-    }
-  };
-
-  // Filter out cancelled appointments for the main view
+  // Filtrage des rendez-vous annulés pour ne pas encombrer la vue rapide
   const activeAppointments = appointments.filter(apt => apt.status !== 'cancelled');
 
   if (activeAppointments.length === 0) {
     return (
-      <Card>
+      <Card className="border-dashed bg-slate-50/50">
         <CardHeader>
-          <CardTitle>{title}</CardTitle>
+          <CardTitle className="text-slate-500 text-sm font-medium uppercase tracking-wider">{title}</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-center text-muted-foreground py-4">
-            Aucun rendez-vous
+          <p className="text-center text-slate-400 text-sm py-6 italic">
+            Votre emploi du temps est libre.
           </p>
         </CardContent>
       </Card>
@@ -67,53 +43,61 @@ export function QuickAgendaView({ appointments, title }: QuickAgendaViewProps) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
+    <Card className="shadow-sm border-slate-200 overflow-hidden">
+      <CardHeader className="bg-white border-b py-3">
+        <CardTitle className="text-slate-800 text-sm font-bold uppercase tracking-wider flex justify-between items-center">
+          {title}
+          <Badge variant="secondary" className="bg-slate-100 text-slate-600">
+            {activeAppointments.length}
+          </Badge>
+        </CardTitle>
       </CardHeader>
-      <CardContent>
-        <div className="space-y-3">
-          {activeAppointments.map((appointment) => (
-            <div
-              key={appointment.id}
-              className={`p-3 rounded-lg border-l-4 bg-white hover:shadow-md transition-shadow ${
-                appointment.status === 'confirmed'
-                  ? 'border-l-green-500'
-                  : appointment.status === 'tentative'
-                  ? 'border-l-orange-500'
-                  : 'border-l-gray-300'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <h4 className="font-semibold text-base">{appointment.title}</h4>
-                <div className="flex items-center gap-1">
-                  {getStatusIcon(appointment.status)}
-                </div>
-              </div>
+      <CardContent className="p-0">
+        <div className="divide-y divide-slate-100">
+          {activeAppointments.map((appointment) => {
+            const startDate = parseISO(appointment.start);
+            const endDate = parseISO(appointment.end);
 
-              <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                <div className="flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  <span className="font-medium">{appointment.startTime}</span>
-                  <span>-</span>
-                  <span>{appointment.endTime}</span>
+            return (
+              <div
+                key={appointment.id}
+                className={`p-4 bg-white hover:bg-slate-50 transition-colors border-l-4 ${
+                  appointment.status === 'confirmed'
+                    ? 'border-l-emerald-500'
+                    : 'border-l-amber-500'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3 mb-1">
+                  <h4 className="font-bold text-slate-900 leading-tight">{appointment.title}</h4>
+                  <div className="shrink-0">{getStatusIcon(appointment.status)}</div>
                 </div>
-                {appointment.location && (
-                  <div className="flex items-center gap-1">
-                    <MapPin className="w-3 h-3" />
-                    <span>{appointment.location}</span>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-600">
+                    <Clock className="w-3.5 h-3.5 text-blue-500" />
+                    <span>{format(startDate, 'HH:mm')}</span>
+                    <span className="text-slate-300">-</span>
+                    <span>{format(endDate, 'HH:mm')}</span>
+                  </div>
+                  
+                  {appointment.location && (
+                    <div className="flex items-center gap-1.5 text-sm text-slate-500">
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span className="truncate max-w-[150px]">{appointment.location}</span>
+                    </div>
+                  )}
+                </div>
+
+                {appointment.status === 'tentative' && (
+                  <div className="mt-3">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700 uppercase tracking-tighter">
+                      Action requise : À confirmer
+                    </span>
                   </div>
                 )}
               </div>
-
-              {appointment.status === 'tentative' && (
-                <Badge variant="outline" className="mt-2 bg-orange-50 text-orange-700 border-orange-200">
-                  <AlertCircle className="w-3 h-3 mr-1" />
-                  À confirmer
-                </Badge>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </CardContent>
     </Card>

@@ -1,46 +1,58 @@
 import { useState } from 'react';
-import { Appointment } from '../types/appointment';
+import { Appointment, ConflictResponse } from '../types/appointment';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
-import { CheckCircle2, XCircle, Search } from 'lucide-react';
+import { CheckCircle2, XCircle, Search, Loader2 } from 'lucide-react';
 
 interface AvailabilityCheckProps {
-  checkConflict: (date: string, startTime: string, endTime: string) => Appointment | null;
+  // La signature correspond maintenant à notre hook async
+  checkConflict: (start: string, end: string) => Promise<ConflictResponse>;
 }
 
 export function AvailabilityCheck({ checkConflict }: AvailabilityCheckProps) {
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:00');
-  const [checkResult, setCheckResult] = useState<{ available: boolean; conflict?: Appointment } | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState<{ available: boolean; message?: string } | null>(null);
 
-  const handleCheck = () => {
-    if (startTime >= endTime) {
-      return;
+  const handleCheck = async () => {
+    if (startTime >= endTime) return;
+
+    setIsChecking(true);
+    
+    // Conversion en ISO pour le serveur
+    const startISO = `${date}T${startTime}:00Z`;
+    const endISO = `${date}T${endTime}:00Z`;
+
+    try {
+      const result = await checkConflict(startISO, endISO);
+      setCheckResult({
+        available: result.level === 'none',
+        message: result.message
+      });
+    } catch (error) {
+      console.error("Erreur lors de la vérification", error);
+    } finally {
+      setIsChecking(false);
     }
-
-    const conflict = checkConflict(date, startTime, endTime);
-    setCheckResult({
-      available: conflict === null,
-      conflict: conflict || undefined,
-    });
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Search className="w-5 h-5" />
+    <Card className="shadow-sm border-slate-200">
+      <CardHeader className="bg-slate-50/50 border-b pb-3">
+        <CardTitle className="flex items-center gap-2 text-slate-700 text-lg">
+          <Search className="w-5 h-5 text-blue-500" />
           Vérifier la disponibilité
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 pt-6">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="check-date">Date</Label>
+            <Label htmlFor="check-date" className="text-xs font-bold uppercase text-slate-500">Date</Label>
             <Input
               id="check-date"
               type="date"
@@ -53,7 +65,7 @@ export function AvailabilityCheck({ checkConflict }: AvailabilityCheckProps) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="check-start">Heure de début</Label>
+            <Label htmlFor="check-start" className="text-xs font-bold uppercase text-slate-500">Début</Label>
             <Input
               id="check-start"
               type="time"
@@ -66,7 +78,7 @@ export function AvailabilityCheck({ checkConflict }: AvailabilityCheckProps) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="check-end">Heure de fin</Label>
+            <Label htmlFor="check-end" className="text-xs font-bold uppercase text-slate-500">Fin</Label>
             <Input
               id="check-end"
               type="time"
@@ -79,40 +91,42 @@ export function AvailabilityCheck({ checkConflict }: AvailabilityCheckProps) {
           </div>
         </div>
 
-        <Button onClick={handleCheck} className="w-full">
-          <Search className="w-4 h-4 mr-2" />
-          Vérifier
+        <Button 
+          onClick={handleCheck} 
+          className="w-full bg-slate-800 hover:bg-slate-900" 
+          disabled={isChecking}
+        >
+          {isChecking ? (
+            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+          ) : (
+            <Search className="w-4 h-4 mr-2" />
+          )}
+          Interroger l'agenda
         </Button>
 
         {checkResult && (
-          <div className="mt-4">
+          <div className="mt-4 animate-in fade-in slide-in-from-top-2">
             {checkResult.available ? (
-              <div className="flex items-center gap-2 p-4 bg-green-50 border border-green-200 rounded-lg">
-                <CheckCircle2 className="w-5 h-5 text-green-600" />
+              <div className="flex items-start gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 mt-0.5" />
                 <div>
-                  <p className="font-medium text-green-900">Créneau disponible</p>
-                  <p className="text-sm text-green-700">
-                    Vous pouvez ajouter un rendez-vous à cette heure
+                  <p className="font-bold text-emerald-900 text-sm">Créneau libre</p>
+                  <p className="text-xs text-emerald-700 mt-1">
+                    L'agenda est vide sur cette période.
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="p-4 bg-red-50 border border-red-200 rounded-lg space-y-2">
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
                 <div className="flex items-center gap-2">
-                  <XCircle className="w-5 h-5 text-red-600" />
-                  <p className="font-medium text-red-900">Créneau occupé</p>
+                  <XCircle className="w-5 h-5 text-amber-600" />
+                  <p className="font-bold text-amber-900 text-sm">Conflit détecté</p>
                 </div>
-                {checkResult.conflict && (
-                  <div className="mt-2 p-3 bg-white rounded border border-red-100">
-                    <p className="font-medium text-sm">{checkResult.conflict.title}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {checkResult.conflict.startTime} - {checkResult.conflict.endTime}
-                    </p>
-                    <Badge variant="outline" className="mt-2">
-                      Créé par {checkResult.conflict.createdBy === 'director' ? 'Dirigeant' : 'Secrétaire'}
-                    </Badge>
-                  </div>
-                )}
+                <div className="mt-2 p-3 bg-white/80 rounded-lg border border-amber-100 shadow-sm">
+                  <p className="text-sm text-slate-700 font-medium italic">
+                    {checkResult.message}
+                  </p>
+                </div>
               </div>
             )}
           </div>
