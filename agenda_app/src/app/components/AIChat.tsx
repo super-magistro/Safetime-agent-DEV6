@@ -50,17 +50,17 @@ export function AIChat({ onMessageSent }: AIChatProps) {
 
     try {
       // APPEL À TON BACKEND FASTAPI
-      const response = await fetch('http://localhost:8000/api/chat', {
+      const response = await fetch('http://localhost:8001/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMessage }),
+        body: JSON.stringify({ text: userMessage }),
       });
 
       const data = await response.json();
 
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: data.reply, timestamp: new Date() },
+        { role: 'assistant', content: data.response, timestamp: new Date() },
       ]);
 
       // --- LE POINT CRUCIAL : SYNCHRONISATION ---

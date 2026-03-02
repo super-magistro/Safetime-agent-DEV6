@@ -28,19 +28,24 @@ def read_root():
 async def chat_endpoint(request: ChatRequest):
     print(f"--- 🚀 Demande à l'Agent : {request.text}")
     try:
-        # On utilise root_agent.run() au lieu d'un appel direct à Ollama.
-        # C'est ici que la magie ADK opère (Tools + LLM)
-        response = root_agent.run(request.text, max_iterations=3)
+        full_response = ""
         
-        # Récupération du texte final généré par l'agent
-        answer = response.content if hasattr(response, 'content') else str(response)
+        # run_live est un générateur asynchrone (async for)
+        # Il envoie les morceaux de réponse au fur et à mesure
+        async for chunk in root_agent.run_live(request.text):
+            # Selon la structure de l'ADK, le texte est souvent dans chunk.content
+            if hasattr(chunk, 'content'):
+                full_response += chunk.content
+            else:
+                # Si c'est directement une string
+                full_response += str(chunk)
         
-        print(f"--- ✅ Réponse Agent : {answer}")
-        return {"response": answer}
+        print(f"--- ✅ Réponse Finale : {full_response}")
+        return {"response": full_response}
 
     except Exception as e:
-        print(f"❌ ERREUR AGENT : {e}")
-        return {"response": f"L'agent a rencontré un problème : {str(e)}"}
-
+        print(f"❌ ERREUR : {e}")
+        return {"response": f"Erreur technique : {str(e)}"}
+    
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8001)
