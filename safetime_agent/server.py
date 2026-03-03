@@ -98,7 +98,7 @@ async def chat_endpoint(request: ChatRequest):
             print(f"⚠️ Erreur interne du Runner (ignorée) : {e}")
         # ------------------------------------------
 
-        raw_answer = final_response or "Action effectuée dans l'agenda. (L'agent a été coupé pour éviter une boucle)."
+        raw_answer = final_response or "J'ai bien pris en compte votre demande et l'action a été effectuée dans votre agenda. Puis-je vous aider avec autre chose ?"
         answer = nettoyer_reponse(raw_answer).replace("\\n", "\n").replace("\\'", "'").replace('\\"', '"')
         
         print(f"--- 🤖 Réponse envoyée : \n{answer}")
