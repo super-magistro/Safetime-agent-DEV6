@@ -1,0 +1,9 @@
+{
+  "name": "safetime-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "@apollo/server": "^4.0.0",
+    "graphql": "^16.0.0"
+  }
+}
