@@ -46,9 +46,6 @@ export function DirectorView() {
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Vue Dirigeante</h1>
           <p className="text-muted-foreground font-medium italic">Votre agenda intelligent, assisté par SafeTime AI</p>
         </div>
-        <Button onClick={() => setShowForm(true)} className="bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-200">
-          <Plus className="w-4 h-4 mr-2" /> Nouveau RDV
-        </Button>
       </div>
 
       {/* Quick Stats dynamiques */}
