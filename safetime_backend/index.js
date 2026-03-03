@@ -33,8 +33,10 @@ const typeDefs = `#graphql
   type Mutation {
     # Tool 3: Créer
     createEvent(title: String!, start: String!, end: String!, status: String): Event
-    # Tool 4: Modifier
-    updateEvent(id: ID!, start: String!): Event
+    
+    # 💡 CORRECTION : Tool 4 (Modifier) accepte maintenant "end" !
+    updateEvent(id: ID!, start: String!, end: String!): Event
+    
     # Tool 5: Supprimer
     deleteEvent(id: ID!): DeleteResponse
   }
@@ -86,10 +88,12 @@ const resolvers = {
         is_protected: false
       };
       db_events.push(newEvent);
-      console.log(`✅ Événement créé : ${title}`);
+      console.log(`✅ Événement créé : ${title} (de ${start} à ${end})`);
       return newEvent;
     },
-    updateEvent: (_, { id, start }) => {
+    
+    // 💡 CORRECTION : On récupère "end" et on le met à jour en base !
+    updateEvent: (_, { id, start, end }) => {
       const eventIndex = db_events.findIndex(e => e.id === id);
       if (eventIndex === -1) throw new Error("Événement non trouvé");
       
@@ -99,11 +103,15 @@ const resolvers = {
       }
 
       db_events[eventIndex].start = start;
-      console.log(`🔄 Événement ${id} déplacé à ${start}`);
+      db_events[eventIndex].end = end; // On applique la nouvelle heure de fin calculée par Python
+      
+      console.log(`🔄 Événement ${id} déplacé de ${start} à ${end}`);
       return db_events[eventIndex];
     },
+    
     deleteEvent: (_, { id }) => {
       db_events = db_events.filter(e => e.id !== id);
+      console.log(`🗑️ Événement ${id} supprimé.`);
       return { success: true };
     }
   }

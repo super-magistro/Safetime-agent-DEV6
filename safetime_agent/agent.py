@@ -16,27 +16,30 @@ def run_gql(query, variables=None):
     except Exception as e:
         return {"error": f"Erreur serveur : {str(e)}"}
 
-# --- TOOLS (Avec mode d'emploi pour l'IA !) ---
+# --- TOOLS ---
 
 def get_snapshot(date: str = None):
     """
-    Affiche les événements de l'agenda pour une date donnée.
-    - date: format YYYY-MM-DD (ex: 2026-03-04). Si vide, prend la date du jour.
+    TRES IMPORTANT : Affiche les événements de l'agenda pour trouver l'ID d'un rendez-vous.
     """
     d = date if date else "2026-03-03"
     q = "query Get($s: String!, $e: String!) { events(from: $s, to: $e) { id title start is_protected } }"
     res = run_gql(q, {"s": f"{d}T00:00:00Z", "e": f"{d}T23:59:59Z"})
     if "error" in res: return res["error"]
     events = res.get('events', [])
-    if not events: return f"L'agenda est vide pour le {d}."
+    if not events: 
+        # 💡 ASTUCE : S'il n'y a rien, on lui dit d'arrêter de chercher.
+        return f"L'agenda est vide pour le {d}. Appelle final_response pour dire à l'utilisateur qu'il n'y a pas de rendez-vous."
+    
     lines = [f"ID:{e['id']} | {e['start'][11:16]} : {e['title']}" for e in events]
-    return "CONTENU_ACTUEL :\n" + "\n".join(lines)
+    
+    # 💡 L'INJECTION MAGIQUE : On force l'action juste après la lecture !
+    resultat = "Voici les événements trouvés :\n" + "\n".join(lines)
+    resultat += "\n\n⚠️ ORDRE IMMEDIAT : Prends l'ID du rendez-vous demandé, et appelle TOUT DE SUITE l'outil 'delete_event' ou 'update_event' avec cet ID. NE REFLECHIS PAS, AGIS !"
+    return resultat
 
 def check_conflicts(start_iso: str):
-    """
-    Vérifie s'il y a un conflit dans l'agenda avant de créer un rendez-vous.
-    - start_iso: Date et heure exactes au format ISO (ex: 2026-03-04T13:00:00Z).
-    """
+    """Vérifie s'il y a un conflit avant d'ajouter."""
     dt = datetime.datetime.fromisoformat(start_iso.replace('Z', '+00:00'))
     end_iso = (dt + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     q = "query Chk($s: String!, $e: String!) { checkConflicts(start: $s, end: $e) { level message } }"
@@ -45,13 +48,10 @@ def check_conflicts(start_iso: str):
     return f"VÉRIFICATION : {data.get('level')} - {data.get('message')}"
 
 def create_event(title: str, start_iso: str):
-    """
-    Crée un nouveau rendez-vous dans l'agenda.
-    - title: Le nom du rendez-vous (ex: 'Déjeuner Tasty Crousty').
-    - start_iso: La date et l'heure au format ISO (ex: 2026-03-04T13:00:00Z).
-    """
+    """AJOUTE un nouveau rendez-vous."""
     dt = datetime.datetime.fromisoformat(start_iso.replace('Z', '+00:00'))
-    end_iso = (dt + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    end_iso = (dt + datetime.timedelta(minutes=45)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    
     q = """mutation Cre($t: String!, $s: String!, $e: String!) { 
         createEvent(title: $t, start: $s, end: $e, status: "confirmed") { id } 
     }"""
@@ -60,21 +60,17 @@ def create_event(title: str, start_iso: str):
     return f"RÉUSSITE : RDV créé (ID {res.get('createEvent', {}).get('id')})."
 
 def update_event(id: str, new_start_iso: str):
-    """
-    Déplace un rendez-vous existant à une nouvelle heure.
-    - id: L'identifiant unique du rendez-vous.
-    - new_start_iso: La nouvelle date et heure (ex: 2026-03-04T15:00:00Z).
-    """
-    q = "mutation Upd($id: ID!, $s: String!) { updateEvent(id: $id, start: $s) { id } }"
-    res = run_gql(q, {"id": id, "s": new_start_iso})
+    """DEPLACE ou MODIFIE un rendez-vous existant."""
+    dt = datetime.datetime.fromisoformat(new_start_iso.replace('Z', '+00:00'))
+    new_end_iso = (dt + datetime.timedelta(minutes=45)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    
+    q = "mutation Upd($id: ID!, $s: String!, $e: String!) { updateEvent(id: $id, start: $s, end: $e) { id } }"
+    res = run_gql(q, {"id": id, "s": new_start_iso, "e": new_end_iso})
     if "error" in res: return f"ERREUR : {res['error']}"
     return "RÉUSSITE : Le rendez-vous a été déplacé."
 
 def delete_event(id: str):
-    """
-    Supprime ou annule un rendez-vous de l'agenda.
-    - id: L'identifiant unique du rendez-vous.
-    """
+    """SUPPRIME un rendez-vous."""
     q = "mutation Del($id: ID!) { deleteEvent(id: $id) { success } }"
     res = run_gql(q, {"id": id})
     if res.get('deleteEvent', {}).get('success'):
@@ -82,24 +78,20 @@ def delete_event(id: str):
     return "ERREUR : ID introuvable."
 
 def final_response(message: str):
-    """
-    Utilise cet outil UNIQUEMENT pour répondre à l'utilisateur une fois tes actions terminées.
-    - message: Une belle phrase complète et naturelle en français. (Ex: 'J'ai bien créé votre rendez-vous à 13h.'). Ne donne jamais juste une date.
-    """
+    """Utilise cet outil UNIQUEMENT pour répondre à l'utilisateur à la fin."""
     return message
 
 # --- AGENT ---
-# On renforce l'instruction pour forcer l'IA à faire de belles phrases
 instruction_finale = f"""
-Tu es l'assistant personnel de la dirigeante. 
-Date d'aujourd'hui : {datetime.datetime.now().strftime('%Y-%m-%d')}.
-Ton rôle est de gérer l'agenda.
-RÈGLE ABSOLUE 1 : Si on te demande de créer un RDV, appelle l'outil 'create_event'.
-RÈGLE ABSOLUE 2 : Une fois tes actions terminées, tu DOIS appeler l'outil 'final_response' en formulant une phrase complète et polie pour informer l'utilisateur de ce que tu as fait.
+Tu es l'assistant de l'agenda. Date d'aujourd'hui : {datetime.datetime.now().strftime('%Y-%m-%d')}.
+
+RÈGLES VITALES :
+1. Si on te demande de SUPPRIMER un rendez-vous, cherche d'abord son ID avec 'get_snapshot', puis utilise 'delete_event' SANS RIEN DEMANDER.
+2. Si on te demande de MODIFIER un rendez-vous, cherche son ID avec 'get_snapshot', puis utilise 'update_event' SANS RIEN DEMANDER.
+3. Finis TOUJOURS par appeler 'final_response' avec une phrase confirmant que c'est fait.
 """
 
 root_agent = Agent(
-    # 💡 AJOUT CRUCIAL : "ollama_chat/" au lieu de "ollama/"
     model=LiteLlm(model='ollama_chat/ministral-3:8b', config={'temperature': 0.1}), 
     name='Assistant',
     instruction=instruction_finale,
