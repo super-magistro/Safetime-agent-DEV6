@@ -16,10 +16,13 @@ def run_gql(query, variables=None):
     except Exception as e:
         return {"error": f"Erreur serveur : {str(e)}"}
 
-# --- TOOLS ---
-# (Keep your existing tools exactly as they are)
+# --- TOOLS (Avec mode d'emploi pour l'IA !) ---
 
 def get_snapshot(date: str = None):
+    """
+    Affiche les événements de l'agenda pour une date donnée.
+    - date: format YYYY-MM-DD (ex: 2026-03-04). Si vide, prend la date du jour.
+    """
     d = date if date else "2026-03-03"
     q = "query Get($s: String!, $e: String!) { events(from: $s, to: $e) { id title start is_protected } }"
     res = run_gql(q, {"s": f"{d}T00:00:00Z", "e": f"{d}T23:59:59Z"})
@@ -30,6 +33,10 @@ def get_snapshot(date: str = None):
     return "CONTENU_ACTUEL :\n" + "\n".join(lines)
 
 def check_conflicts(start_iso: str):
+    """
+    Vérifie s'il y a un conflit dans l'agenda avant de créer un rendez-vous.
+    - start_iso: Date et heure exactes au format ISO (ex: 2026-03-04T13:00:00Z).
+    """
     dt = datetime.datetime.fromisoformat(start_iso.replace('Z', '+00:00'))
     end_iso = (dt + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     q = "query Chk($s: String!, $e: String!) { checkConflicts(start: $s, end: $e) { level message } }"
@@ -38,6 +45,11 @@ def check_conflicts(start_iso: str):
     return f"VÉRIFICATION : {data.get('level')} - {data.get('message')}"
 
 def create_event(title: str, start_iso: str):
+    """
+    Crée un nouveau rendez-vous dans l'agenda.
+    - title: Le nom du rendez-vous (ex: 'Déjeuner Tasty Crousty').
+    - start_iso: La date et l'heure au format ISO (ex: 2026-03-04T13:00:00Z).
+    """
     dt = datetime.datetime.fromisoformat(start_iso.replace('Z', '+00:00'))
     end_iso = (dt + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     q = """mutation Cre($t: String!, $s: String!, $e: String!) { 
@@ -48,37 +60,48 @@ def create_event(title: str, start_iso: str):
     return f"RÉUSSITE : RDV créé (ID {res.get('createEvent', {}).get('id')})."
 
 def update_event(id: str, new_start_iso: str):
+    """
+    Déplace un rendez-vous existant à une nouvelle heure.
+    - id: L'identifiant unique du rendez-vous.
+    - new_start_iso: La nouvelle date et heure (ex: 2026-03-04T15:00:00Z).
+    """
     q = "mutation Upd($id: ID!, $s: String!) { updateEvent(id: $id, start: $s) { id } }"
     res = run_gql(q, {"id": id, "s": new_start_iso})
     if "error" in res: return f"ERREUR : {res['error']}"
     return "RÉUSSITE : Le rendez-vous a été déplacé."
 
 def delete_event(id: str):
+    """
+    Supprime ou annule un rendez-vous de l'agenda.
+    - id: L'identifiant unique du rendez-vous.
+    """
     q = "mutation Del($id: ID!) { deleteEvent(id: $id) { success } }"
     res = run_gql(q, {"id": id})
     if res.get('deleteEvent', {}).get('success'):
         return "RÉUSSITE : Le rendez-vous a été supprimé."
     return "ERREUR : ID introuvable."
 
+def final_response(message: str):
+    """
+    Utilise cet outil UNIQUEMENT pour répondre à l'utilisateur une fois tes actions terminées.
+    - message: Une belle phrase complète et naturelle en français. (Ex: 'J'ai bien créé votre rendez-vous à 13h.'). Ne donne jamais juste une date.
+    """
+    return message
+
 # --- AGENT ---
-
-def response(message: str):
-    """Utilise cet outil UNIQUEMENT pour envoyer ta réponse finale en texte à l'utilisateur."""
-    # Cet outil ne fait rien d'autre que de renvoyer le texte, 
-    # mais il empêche le serveur ADK de crasher !
-    return f"SUCCÈS : Le message '{message}' a bien été transmis à l'utilisateur. Arrête-toi maintenant."
-
-# 2. L'INSTRUCTION
+# On renforce l'instruction pour forcer l'IA à faire de belles phrases
 instruction_finale = f"""
-Tu es l'assistant personnel de la dirigeante. Date : {datetime.datetime.now().strftime('%Y-%m-%d')}.
-Ton rôle est de consulter ou modifier l'agenda.
-Dès que tu as fini, formule ta réponse finale à l'utilisateur.
+Tu es l'assistant personnel de la dirigeante. 
+Date d'aujourd'hui : {datetime.datetime.now().strftime('%Y-%m-%d')}.
+Ton rôle est de gérer l'agenda.
+RÈGLE ABSOLUE 1 : Si on te demande de créer un RDV, appelle l'outil 'create_event'.
+RÈGLE ABSOLUE 2 : Une fois tes actions terminées, tu DOIS appeler l'outil 'final_response' en formulant une phrase complète et polie pour informer l'utilisateur de ce que tu as fait.
 """
 
-# Initialisation de l'agent
 root_agent = Agent(
-    model=LiteLlm(model='ollama/ministral-3:8b', config={'temperature': 0.1}), 
+    # 💡 AJOUT CRUCIAL : "ollama_chat/" au lieu de "ollama/"
+    model=LiteLlm(model='ollama_chat/ministral-3:8b', config={'temperature': 0.1}), 
     name='Assistant',
     instruction=instruction_finale,
-    tools=[get_snapshot, check_conflicts, create_event, update_event, delete_event, response],
+    tools=[get_snapshot, check_conflicts, create_event, update_event, delete_event, final_response],
 )
