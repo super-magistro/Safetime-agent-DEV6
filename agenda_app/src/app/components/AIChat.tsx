@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Send, Bot, User, Sparkles, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { ScrollArea } from './ui/scroll-area';
+// Tu peux supprimer l'import de ScrollArea s'il ne sert plus ailleurs
 import { Card } from './ui/card';
 
 interface Message {
@@ -25,12 +25,12 @@ export function AIChat({ onMessageSent }: AIChatProps) {
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  
+  // Ref pour le scroll auto
   const scrollRef = useRef<HTMLDivElement>(null);
   
-  // 💡 Gestion de la mémoire (Session ID)
   const [sessionId, setSessionId] = useState<string>('');
 
-  // Initialisation de l'ID de session au chargement
   useEffect(() => {
     let id = localStorage.getItem('safetime_session_id');
     if (!id) {
@@ -40,7 +40,7 @@ export function AIChat({ onMessageSent }: AIChatProps) {
     setSessionId(id);
   }, []);
 
-  // Auto-scroll vers le bas à chaque nouveau message
+  // Auto-scroll réparé
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTo({
@@ -62,13 +62,12 @@ export function AIChat({ onMessageSent }: AIChatProps) {
     setIsLoading(true);
 
     try {
-      // APPEL À TON BACKEND FASTAPI
       const response = await fetch('http://localhost:8001/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           text: userMessage,
-          session_id: sessionId // 💡 Envoi de l'ID pour garder le contexte
+          session_id: sessionId
         }),
       });
 
@@ -83,8 +82,6 @@ export function AIChat({ onMessageSent }: AIChatProps) {
         { role: 'assistant', content: data.response, timestamp: new Date() },
       ]);
 
-      // --- LE POINT CRUCIAL : SYNCHRONISATION ---
-      // Si l'IA indique qu'elle a fait un changement, on met à jour l'agenda
       if (data.agenda_updated && onMessageSent) {
         await onMessageSent();
       }
@@ -101,7 +98,7 @@ export function AIChat({ onMessageSent }: AIChatProps) {
   return (
     <Card className="w-full max-w-2xl flex flex-col h-[600px] shadow-xl border-slate-200 overflow-hidden">
       {/* Header du Chat */}
-      <div className="p-4 border-b bg-slate-50 flex items-center justify-between">
+      <div className="p-4 border-b bg-slate-50 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <div className="p-2 bg-blue-600 rounded-lg">
             <Bot className="w-5 h-5 text-white" />
@@ -117,8 +114,11 @@ export function AIChat({ onMessageSent }: AIChatProps) {
         <Sparkles className="w-5 h-5 text-amber-400" />
       </div>
 
-      {/* Zone des messages */}
-      <ScrollArea className="flex-1 p-4 bg-slate-50/30" ref={scrollRef}>
+      {/* 💡 ZONE DES MESSAGES CORRIGÉE */}
+      <div 
+        className="flex-1 p-4 bg-slate-50/30 overflow-y-auto min-h-0 scroll-smooth" 
+        ref={scrollRef}
+      >
         <div className="space-y-4">
           {messages.map((msg, i) => (
             <div
@@ -153,10 +153,10 @@ export function AIChat({ onMessageSent }: AIChatProps) {
             </div>
           )}
         </div>
-      </ScrollArea>
+      </div>
 
       {/* Zone de saisie */}
-      <div className="p-4 border-t bg-white">
+      <div className="p-4 border-t bg-white shrink-0">
         <form
           onSubmit={(e) => { e.preventDefault(); handleSend(); }}
           className="flex gap-2"
