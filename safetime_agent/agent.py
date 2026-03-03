@@ -1,6 +1,6 @@
 import requests
 import datetime
-from google.adk.agents.llm_agent import Agent
+from google.adk import Agent 
 from google.adk.models.lite_llm import LiteLlm
 
 GRAPHQL_URL = "http://localhost:4000/graphql"
@@ -72,27 +72,13 @@ def response(message: str):
 instruction_finale = f"""
 Tu es l'assistant personnel de la dirigeante. Date : {datetime.datetime.now().strftime('%Y-%m-%d')}.
 Ton rôle est de consulter ou modifier l'agenda.
-
-RÈGLE VITALE :
-Quand tu as terminé tes actions avec l'agenda, tu DOIS utiliser l'outil 'response' pour formuler ta phrase finale à l'utilisateur.
+Dès que tu as fini, formule ta réponse finale à l'utilisateur.
 """
 
-# 3. L'AGENT
+# Initialisation de l'agent
 root_agent = Agent(
     model=LiteLlm(model='ollama/ministral-3:8b', config={'temperature': 0.1}), 
     name='Assistant',
     instruction=instruction_finale,
-    # 4. ON AJOUTE 'response' DANS LA LISTE DES OUTILS !
-    tools=[get_snapshot, check_conflicts, create_event, update_event, delete_event, response],
+    tools=[get_snapshot, check_conflicts, create_event, update_event, delete_event],
 )
-
-if __name__ == "__main__":
-    print("--- 🤖 SAFETIME 8B (Terminal Actif) ---")
-    while True:
-        prompt = input("\nDirigeante : ")
-        if prompt.lower() in ['exit', 'quit']: break
-        try:
-            res = root_agent.run(prompt, max_iterations=4)
-            print(f"🤖 Assistant : {res.content if hasattr(res, 'content') else res}")
-        except Exception as e:
-            print(f"❌ Erreur : {e}")

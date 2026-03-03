@@ -26,6 +26,19 @@ export function AIChat({ onMessageSent }: AIChatProps) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  
+  // 💡 Gestion de la mémoire (Session ID)
+  const [sessionId, setSessionId] = useState<string>('');
+
+  // Initialisation de l'ID de session au chargement
+  useEffect(() => {
+    let id = localStorage.getItem('safetime_session_id');
+    if (!id) {
+        id = 'boss_session_' + Math.random().toString(36).substring(2, 9);
+        localStorage.setItem('safetime_session_id', id);
+    }
+    setSessionId(id);
+  }, []);
 
   // Auto-scroll vers le bas à chaque nouveau message
   useEffect(() => {
@@ -53,8 +66,15 @@ export function AIChat({ onMessageSent }: AIChatProps) {
       const response = await fetch('http://localhost:8001/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: userMessage }),
+        body: JSON.stringify({ 
+          text: userMessage,
+          session_id: sessionId // 💡 Envoi de l'ID pour garder le contexte
+        }),
       });
+
+      if (!response.ok) {
+        throw new Error("Erreur serveur");
+      }
 
       const data = await response.json();
 
@@ -64,9 +84,8 @@ export function AIChat({ onMessageSent }: AIChatProps) {
       ]);
 
       // --- LE POINT CRUCIAL : SYNCHRONISATION ---
-      // Si l'IA indique qu'elle a fait un changement (via un flag du backend par exemple)
-      // ou systématiquement pour être sûr que l'agenda est à jour.
-      if (onMessageSent) {
+      // Si l'IA indique qu'elle a fait un changement, on met à jour l'agenda
+      if (data.agenda_updated && onMessageSent) {
         await onMessageSent();
       }
     } catch (error) {
