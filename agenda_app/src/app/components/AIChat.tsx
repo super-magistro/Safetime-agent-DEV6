@@ -135,9 +135,9 @@ export function AIChat({ onMessageSent }: AIChatProps) {
                 }`}>
                   {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
                 </div>
-                <div className={`p-3 rounded-2xl text-sm shadow-sm ${
+                <div className={`p-3 rounded-2xl text-sm shadow-sm whitespace-pre-wrap ${
                   msg.role === 'user' 
-                    ? 'bg-blue-600 text-white rounded-tr-none' 
+                  ? 'bg-blue-600 text-white rounded-tr-none' 
                     : 'bg-white border text-slate-800 rounded-tl-none'
                 }`}>
                   {msg.content}

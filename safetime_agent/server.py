@@ -84,22 +84,24 @@ async def chat_endpoint(request: ChatRequest):
             # On cherche tout ce qui ressemble à des accolades { ... }
             match = re.search(r'\{.*\}', answer, re.DOTALL)
             if match:
-                # ast.literal_eval comprend les {'error': '...'} sans crasher !
                 data_dict = ast.literal_eval(match.group(0))
                 
-                if isinstance(data_dict, dict):
-                    # On fouille dans toutes les clés possibles que l'IA aime utiliser
-                    if "error" in data_dict:
-                        answer = str(data_dict["error"])
-                    elif "message" in data_dict:
-                        answer = str(data_dict["message"])
-                    elif "response" in data_dict:
-                        answer = str(data_dict["response"])
-                    elif "text" in data_dict:
-                        answer = str(data_dict["text"])
+                # 💡 LA SOLUTION MAGIQUE (Boucle "Poupée Russe")
+                extracted = data_dict
+                while isinstance(extracted, dict):
+                    if "error" in extracted:
+                        extracted = extracted["error"]
+                    elif "message" in extracted:
+                        extracted = extracted["message"]
+                    elif "response" in extracted:
+                        extracted = extracted["response"]
+                    elif "text" in extracted:
+                        extracted = extracted["text"]
                     else:
-                        # S'il y a une autre clé inconnue, on prend sa valeur au hasard
-                        answer = str(list(data_dict.values())[0])
+                        extracted = list(extracted.values())[0]
+                
+                answer = str(extracted) # On a enfin le texte pur !
+                
         except Exception:
             pass # Si ce n'est vraiment pas un dictionnaire, on garde le texte normal
 
@@ -107,7 +109,10 @@ async def chat_endpoint(request: ChatRequest):
         answer = answer.replace("SUCCÈS : Le message '", "")
         answer = answer.replace("' a bien été transmis à l'utilisateur. Arrête-toi maintenant.", "")
         answer = answer.replace("FIN :", "")
+        # Pour être sûr que React lise bien les sauts de ligne
+        answer = answer.replace("\\n", "\n")
         answer = answer.strip()
+        # ----------------------------------------------------------------
         # ----------------------------------------------------------------
 
         print(f"--- 🤖 Réponse propre envoyée à l'UI : {answer}")

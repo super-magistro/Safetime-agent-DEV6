@@ -80,5 +80,5 @@ root_agent = Agent(
     model=LiteLlm(model='ollama/ministral-3:8b', config={'temperature': 0.1}), 
     name='Assistant',
     instruction=instruction_finale,
-    tools=[get_snapshot, check_conflicts, create_event, update_event, delete_event],
+    tools=[get_snapshot, check_conflicts, create_event, update_event, delete_event, response],
 )
